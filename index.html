@@ -1,0 +1,832 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>对一下 · 表格对比工具</title>
+<meta name="description" content="在浏览器本地比较两版表格。粘贴 Excel 或 WPS 数据，按唯一编号找出新增、删除和修改，支持导出 CSV。">
+<style>
+:root {
+  --ink: #192933;
+  --muted: #61707c;
+  --line: #dee5e7;
+  --light: #eef2f3;
+  --accent: #047960;
+  --pale: #e5f6ef;
+  --blue: #2d5cad;
+  --red: #b53743;
+  --bg: #f6f8f9;
+  font: 14px/1.55 "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+* {box-sizing: border-box}
+[hidden],.symbols {display:none!important}
+body,h1,h2,p {margin:0}
+button,input,select,textarea {font:inherit;color:inherit}
+button,select,.trim,input[type=checkbox] {cursor:pointer}
+button,select,.search {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  background:white;border:1px solid #d8dfe2;border-radius:8px;
+  min-height:36px;padding:6px 14px;font-size:13px;font-weight:500;
+  white-space:nowrap;transition:background .15s,border-color .15s,color .15s;
+}
+button:disabled,select:disabled {cursor:default;opacity:.52}
+button:enabled:hover {background:#f1f6f5;border-color:#b8ccc7}
+button:enabled:active {transform:translateY(1px)}
+button.primary {background:var(--accent);border-color:var(--accent);color:white;font-weight:600}
+button.primary:enabled:hover {background:#05634e;border-color:#05634e}
+button.plain {background:transparent;border-color:transparent;color:#53626e;padding:4px 6px;min-height:30px}
+button.plain:enabled:hover {color:var(--accent);background:#eaf3f0;border-color:transparent}
+button:focus-visible,select:focus-visible,textarea:focus-visible,.preview:focus-visible,.search:focus-within {
+  outline:3px solid #8aced0;outline-offset:2px;
+}
+.icon {fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;width:17px;height:17px;flex:none}
+.wrap {width:min(1112px,calc(100% - 96px));margin:auto}
+.mast {border-bottom:1px solid var(--line);background:#fff}
+.mast .wrap,.brand,.local,.actions,.title,.intro,.sourceHead,.options,.keyOption,.keyOption label,.status,.trim,.resultHeading,.filters,.tabs,.tag,.empty,.editorOptions,.dialogActions,.dialogTitle,#pager {
+  display:flex;align-items:center;
+}
+.mast .wrap {height:66px;gap:22px}
+.brand {gap:11px;font-size:21px;font-weight:750;letter-spacing:.035em;margin-right:auto}
+.local {gap:6px;color:var(--muted);font-size:13px;padding-right:22px;border-right:1px solid var(--line)}
+.local .icon,.keyOption label .icon {color:var(--accent)}
+#help {margin-right:-6px}
+main {padding:29px 0 50px}
+.intro,.sourceHead,.resultHeading,.filters,.editorOptions,.dialogTitle {justify-content:space-between}
+.title,.actions {gap:10px}
+h1,h2,.brand,.sourceHead strong {font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif}
+h1 {font-size:27px;line-height:1.42;letter-spacing:.015em}
+#demoTag {color:#346653;background:#e2f1eb;padding:3px 9px;border-radius:6px;font-size:12px;font-weight:500}
+.intro p {color:var(--muted);margin-top:5px}
+.intro {margin-bottom:20px}
+.intro .actions {align-self:flex-end;margin-right:-6px;gap:6px}
+.sources {display:grid;grid-template-columns:1fr 1fr;gap:28px;position:relative}
+.card {background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 4px #21333804,0 1px 1px #21333803;overflow:hidden;min-width:0}
+.sourceHead {padding:12px 17px;min-height:56px;gap:9px}
+.sourceHead strong {font-size:16px}
+.sourceHead .size {font-size:12px;color:var(--muted);margin-right:auto;white-space:nowrap}
+.sourceHead .letter {display:grid;place-items:center;height:25px;width:25px;border-radius:7px;font-size:14px;font-weight:700;color:#415b87;background:#e8eef9}
+#new .letter {color:#036b51;background:#dcf5eb}
+.sourceHead button {min-height:30px;padding:4px 10px;gap:5px}
+.sourceHead button .icon {width:15px;height:15px}
+.sourceHead .paste {color:var(--accent);border-color:#bfdbd1}
+.sourceHead .plain {padding-inline:4px}
+button.swap {position:absolute;top:50%;left:50%;margin:-18px;z-index:1;padding:0;width:36px;min-height:36px;border-radius:50%;color:var(--muted);box-shadow:0 2px 5px #2133380b}
+button.swap:disabled {opacity:1;color:#a1abb2}
+.scroll {overflow:auto;scrollbar-width:thin;scrollbar-color:#ced8dc transparent}
+.preview {height:192px;outline-offset:-3px!important;position:relative;cursor:text}
+.source.over {outline:2px dashed var(--accent);outline-offset:3px}
+.source.over .preview {opacity:.42}
+table {border-spacing:0;width:100%;text-align:left;white-space:nowrap;line-height:1.5}
+th,td {font-weight:400;padding:7px 18px;height:45px;border-top:1px solid var(--light);vertical-align:middle}
+th {background:#f7f9fa;font-weight:500;color:#53636e;font-size:13px;height:39px;border-top-color:#e8edef}
+.preview th,.preview td {font-size:13px;height:32px;padding:4px 14px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:pre}
+.preview th {position:sticky;top:0;background:#f6f8fa;font-size:12px}
+.preview td + td,.preview th + th {border-left:1px solid var(--light)}
+.preview .line {width:44px;color:#738391;text-align:center;font-size:12px;padding:4px 8px;background:#f9fafb}
+.preview tbody tr:hover {background:#f4faf8}
+.preview .more td {color:var(--muted);text-align:center;border-left:none;font-size:12px}
+.empty {min-height:168px;justify-content:center;flex-direction:column;gap:10px;padding:22px;color:var(--muted);text-align:center;white-space:normal;overflow-wrap:anywhere}
+.empty .icon {width:27px;height:27px;stroke-width:1.6;color:#87a29a}
+button.empty {width:calc(100% - 32px);margin:0 16px 16px;height:176px;border:1px dashed #c3d3d0;border-radius:10px;background:#f9fbfb;gap:6px;font-weight:400}
+.empty strong {font-size:14px;color:var(--accent);font-weight:600}
+.options {gap:22px;min-height:72px;padding:16px 1px}
+.keyOption,.keyOption label {gap:8px}
+.keyOption label {font-weight:500;font-size:13px}
+.selectWrap {position:relative}
+.selectWrap .icon {position:absolute;top:10px;right:10px;width:14px;height:14px;pointer-events:none}
+#key {padding:5px 33px 5px 12px;min-width:140px;max-width:230px;appearance:none;text-overflow:ellipsis;min-height:34px}
+button.hint {color:#82929c;padding:2px;min-height:24px}
+.trim,.status {font-size:13px;color:var(--muted);gap:7px}
+.trim {padding-left:22px;border-left:1px solid #d6dfe1}
+.trim input {accent-color:var(--accent);width:15px;height:15px;margin:0}
+.status {margin-left:auto}
+.status .icon {color:var(--accent);background:#dff3eb;stroke-width:2.4;border-radius:50%;padding:1px}
+.notice {font-size:13px;background:#fff6e5;color:#845508;border:1px solid #f3e2bf;border-radius:9px;padding:11px 15px;margin-bottom:16px;overflow-wrap:anywhere}
+.resultHeading {padding:19px 0 14px;border-top:1px solid var(--line)}
+h2 {font-size:20px;font-weight:650}
+.filters {padding:0 18px;gap:12px}
+.tabs {gap:25px;overflow:auto;scrollbar-width:none}
+.tabs button {position:relative;padding:0 1px;min-height:59px;font-size:14px;color:var(--muted);border:0;border-radius:0;gap:7px;outline-offset:-4px}
+.tabs button:enabled:hover {background:transparent;color:var(--accent)}
+.tabs button[aria-pressed=true] {color:var(--accent);font-weight:650}
+.tabs button[aria-pressed=true]::after {position:absolute;bottom:0;background:var(--accent);height:3px;content:"";border-radius:3px 3px 0 0;left:0;right:0}
+.count {display:inline-block;font-size:12px;line-height:20px;min-width:22px;padding:0 6px;border-radius:6px;background:#edf1f3;color:#516371;font-weight:600}
+.changed {color:var(--blue);background:#e8f0ff}
+.added,.diff {color:#047655;background:#dcf6ea}
+.removed {color:var(--red);background:#ffe7e9}
+.same {color:#546875;background:#eef2f4}
+.search {min-height:32px;gap:7px;color:#83919d;padding:4px 10px}
+.search input {outline:none;width:160px;border:none;color:var(--ink);font-weight:400;padding:0;min-width:0;background:none}
+.search input::placeholder {color:#788894}
+#grid th:first-child {width:15%}
+#grid th .icon {width:14px;height:14px;vertical-align:-2px;margin-left:6px;color:#778994}
+#grid td {max-width:460px;white-space:pre-wrap;overflow-wrap:anywhere}
+#grid td.key {font-weight:600;color:#334956}
+#grid tr.addedRow {background:#f2fbf7}
+#grid tr.removedRow {background:#fff6f6}
+#grid tbody tr:hover {box-shadow:inset 0 0 0 9999px #28485206}
+.tag {width:fit-content;font-size:12px;font-weight:600;border-radius:6px;gap:4px;padding:3px 9px;white-space:nowrap}
+.tag .icon {width:14px;height:14px;stroke-width:2}
+.delta {display:inline-flex;align-items:center;gap:8px;min-width:95px}
+.delta .icon {color:#8594a1;width:16px}
+.delta del {color:#7a8490;text-decoration-color:#9ba4af}
+.delta ins {color:#214f9c;text-decoration:none;background:#e9f1ff;font-weight:600;border-radius:4px;padding:1px 6px}
+#pager {justify-content:flex-end;gap:10px;padding:12px 18px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+#pager span {margin-right:auto}
+#pager button {min-height:28px;padding:3px 10px}
+dialog {width:min(560px,calc(100% - 32px));max-height:90dvh;color:var(--ink);padding:24px;border-radius:16px;border:1px solid var(--line);box-shadow:0 20px 80px #142e4233}
+dialog::backdrop {background:#162f3d52;backdrop-filter:blur(2px)}
+dialog p {line-height:1.8;color:var(--muted);margin-top:8px}
+dialog h3 {font-size:15px;font-weight:650;margin:19px 0 0}
+.privacy {padding-top:13px;margin-top:17px;border-top:1px solid var(--line);font-size:13px}
+textarea {width:100%;min-height:190px;height:30vh;font:14px/1.7 Consolas,"Microsoft YaHei",monospace;padding:12px 15px;resize:vertical;white-space:pre;tab-size:10;border:1px solid #cdd7db;border-radius:8px;margin:14px 0 8px}
+.dialogActions {justify-content:flex-end;gap:10px;margin-top:20px}
+.editorOptions {font-size:13px;color:var(--muted)}
+.editorOptions select {margin-left:6px;min-height:31px;padding:4px 8px}
+#confirm {width:min(404px,calc(100% - 32px))}
+#toast {position:fixed;z-index:3;bottom:25px;left:50%;transform:translateX(-50%);background:#18372f;color:white;padding:11px 17px;border-radius:10px;width:max-content;max-width:92%;overflow-wrap:anywhere}
+@media(max-width:960px) {
+  .wrap {width:calc(100% - 48px)}
+  .sources {gap:20px}
+  .sourceHead {padding-inline:12px;gap:7px}
+  .tabs {gap:16px}
+  .preview th,.preview td {padding-inline:10px}
+  .search input {width:115px}
+}
+@media(max-width:760px) {
+  .wrap {width:calc(100% - 32px)}
+  .mast .wrap {height:57px;gap:10px}
+  .local {font-size:11px;padding-right:10px;gap:4px}
+  .brand {gap:7px;font-size:19px}
+  .brand svg {width:32px;height:32px}
+  #help {gap:4px;padding-left:0}
+  main {padding:21px 0}
+  h1 {font-size:23px}
+  .intro {display:block;position:relative;margin-bottom:14px}
+  .intro p {font-size:13px;line-height:1.6;margin-top:8px}
+  .intro .actions {position:absolute;top:2px;right:0;gap:2px}
+  .intro button {font-size:12px;gap:4px}
+  .sources {grid-template-columns:100%;gap:18px}
+  .swap .icon {transform:rotate(90deg)}
+  button.swap {width:30px;min-height:30px;margin:-15px}
+  .preview {height:128px}
+  .sourceHead {min-height:48px;padding:9px 12px}
+  button.empty {min-height:100px;height:112px;padding:10px}
+  .options {gap:12px;flex-wrap:wrap;padding-block:15px}
+  .keyOption,.keyOption label {gap:5px}
+  #key {min-width:90px;max-width:130px;padding-left:8px}
+  .trim {padding-left:0;border:none;gap:4px;font-size:12px}
+  .status {display:none}
+  .resultHeading {padding:14px 0 10px}
+  h2 {font-size:18px}
+  .resultHeading button {font-size:12px;padding:5px 9px;min-height:32px;gap:4px}
+  .actions {gap:6px}
+  .filters {flex-direction:column-reverse;align-items:stretch;padding:12px 12px 0;gap:0}
+  .tabs {gap:12px;justify-content:space-between}
+  .tabs button {min-height:44px;font-size:13px;gap:4px}
+  .count {padding-inline:4px;min-width:17px;line-height:18px;font-size:11px}
+  .search input {width:100%}
+  #grid th,#grid td {height:39px;padding:6px 11px;font-size:13px}
+  #grid td {white-space:pre;max-width:none}
+  #grid .tag {padding:3px 6px}
+  dialog {padding:18px}
+}
+@media(max-width:390px) {
+  .local {display:none}
+  .intro button .icon,.keyOption label .icon {display:none}
+  .sourceHead {gap:6px}
+  .sourceHead .size {font-size:11px}
+  .sourceHead button {padding-inline:6px}
+  .tabs {gap:8px}
+}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
+  <symbol id="i-local" viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 3.3 8.2 8 10 4.7-1.8 8-5 8-10V6Z"/><path d="m8.5 11.8 2.3 2.3 4.7-4.7"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1 .8-2 1-2 2.4m0 3.2h.01"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1.5"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2M8 12h6m-6 4h4"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 5.5v-.2a2 2 0 0 0-2-2H5.3a2 2 0 0 0-2 2v8.2a2 2 0 0 0 2 2h.2"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 .9 6"/></symbol>
+  <symbol id="i-clear" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="16" cy="8" r="5.5"/><path d="m12 12-9 9m2.5-2.5 2.5 2.4m-0.1-5.3 2.5 2.5"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h16l-4-4m4 12H4l4 4"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 5.7 5.7"/></symbol>
+  <symbol id="i-changed" viewBox="0 0 24 24"><path d="M4 20l4.6-1L20 7.6a2 2 0 0 0 0-2.8l-.8-.8a2 2 0 0 0-2.8 0L5 15.4 4 20Zm10-13.5 3.6 3.6"/></symbol>
+  <symbol id="i-added" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></symbol>
+  <symbol id="i-removed" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-same" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
+  <symbol id="i-diff" viewBox="0 0 24 24"><path d="M9 4H4v16h5m6 0h5V4h-5M8 9h8m-8 6h8"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18m-12 0v11m-6-6h18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L19 7"/></symbol>
+</svg>
+<header class="mast">
+  <div class="wrap">
+    <div class="brand">
+      <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <rect x="1" y="1" width="38" height="38" rx="11" fill="#047960"/>
+        <path d="M10 12h20M10 20h7m-7 8h5" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+        <path d="m20 25 3.5 3.5L31 19" stroke="#96f3c6" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.2"/>
+      </svg>
+      对一下
+    </div>
+    <span class="local"><svg class="icon"><use href="#i-local"/></svg>数据仅在本机处理</span>
+    <button class="plain" id="help"><svg class="icon"><use href="#i-help"/></svg>使用说明</button>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <div>
+      <div class="title"><h1>表格对比</h1><span id="demoTag">示例数据</span></div>
+      <p>粘贴 Excel 或 WPS 中包含表头的数据，或直接拖入 CSV、TSV 文件。</p>
+    </div>
+    <div class="actions">
+      <button id="demo" class="plain" hidden><svg class="icon"><use href="#i-reset"/></svg>载入示例</button>
+      <button id="clear" class="plain"><svg class="icon"><use href="#i-clear"/></svg><span>清空示例</span></button>
+    </div>
+  </div>
+  <div class="sources">
+    <section class="source card" id="old" aria-label="旧表"></section>
+    <button id="swap" class="swap" title="交换新旧表" aria-label="交换新旧表"><svg class="icon"><use href="#i-swap"/></svg></button>
+    <section class="source card" id="new" aria-label="新表"></section>
+  </div>
+  <div class="options">
+    <div class="keyOption">
+      <label for="key"><svg class="icon"><use href="#i-key"/></svg>匹配列</label>
+      <div class="selectWrap"><select id="key" aria-describedby="keyTip"></select><svg class="icon"><use href="#i-down"/></svg></div>
+      <button class="hint plain" id="keyHelp" aria-label="怎样选择匹配列"><svg class="icon"><use href="#i-help"/></svg></button>
+    </div>
+    <label class="trim"><input type="checkbox" id="trim" checked>忽略首尾空格</label>
+    <div class="status" id="status" role="status"></div>
+  </div>
+  <div id="keyTip" hidden>选择两张表都有、且每行都不重复的列，例如学号或订单号。</div>
+  <p id="notice" class="notice" role="alert" hidden></p>
+  <section class="results" aria-label="对比结果">
+    <div class="resultHeading">
+      <h2>对比结果</h2>
+      <div class="actions">
+        <button id="copy" title="复制当前筛选的所有记录"><svg class="icon"><use href="#i-copy"/></svg>复制结果</button>
+        <button id="download" class="primary" title="导出当前筛选的所有记录"><svg class="icon"><use href="#i-download"/></svg>导出 CSV</button>
+      </div>
+    </div>
+    <div class="card resultCard">
+      <div class="filters" id="filters">
+        <div class="tabs" role="group" aria-label="筛选变动类型"></div>
+        <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="query" type="search" placeholder="搜索表格内容" aria-label="搜索表格内容"></label>
+      </div>
+      <div id="grid" class="scroll"></div>
+      <div id="pager" hidden>
+        <span></span><button id="prev">上一页</button><button id="next">下一页</button>
+      </div>
+    </div>
+  </section>
+</main>
+<dialog id="editor" aria-labelledby="editTitle">
+  <div class="dialogTitle"><h2 id="editTitle">粘贴数据</h2><button class="plain close" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <p id="editHint">请连同首行表头一起复制。可直接在这里修改内容。</p>
+  <textarea id="raw" spellcheck="false" aria-label="表格数据" placeholder="在此粘贴表格数据…" autofocus></textarea>
+  <div class="editorOptions">
+    <label>分隔符 <select id="format"><option value="">自动识别</option><option value="tab">制表符</option><option value=",">逗号</option><option value=";">分号</option></select></label>
+    <button class="plain" id="blank">清空输入框</button>
+  </div>
+  <p id="editError" class="notice" role="alert" hidden></p>
+  <div class="dialogActions"><button class="close">取消</button><button class="primary" id="apply">应用数据</button></div>
+</dialog>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="dialogTitle"><h2 id="guideTitle">使用说明</h2><button class="plain close" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <h3>1　准备两版表格</h3>
+  <p>在 Excel 或 WPS 选中包含列名的区域，复制后点「粘贴」。也可以把 CSV 或 TSV 文件拖到旧表、新表上。替换任意一张示例表后，另一张示例表会自动清空。</p>
+  <h3>2　选一个唯一的匹配列</h3>
+  <p>用订单号、学号等稳定的编号对应同一条记录。表格顺序可以不同。请确认自动选中的匹配列合适，修改编号会被视为删除旧记录并新增一条记录。</p>
+  <h3>3　查看和带走结果</h3>
+  <p>自动比较同名列的文本。默认忽略单元格首尾空格，仍区分大小写、前导零和数字格式。「全部变动」不含未变的行。点击分类或搜索后，复制和导出会包含筛选后的所有页，旧值、新值分列显示。</p>
+  <p class="privacy">数据只保留在当前页面内。刷新或关闭后需要重新导入。</p>
+  <div class="dialogActions"><button class="primary close">知道了</button></div>
+</dialog>
+<dialog id="confirm" aria-labelledby="confirmTitle">
+  <div class="dialogTitle"><h2 id="confirmTitle">替换当前数据？</h2></div>
+  <p id="confirmText"></p>
+  <div class="dialogActions"><button class="close" autofocus>取消</button><button id="confirmAction" class="primary">确定</button></div>
+</dialog>
+<dialog id="manual" aria-labelledby="copyTitle">
+  <div class="dialogTitle"><h2 id="copyTitle">手动复制结果</h2><button class="plain close" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <p>浏览器未允许自动复制，请复制下方已选中的内容。</p>
+  <textarea id="copyArea" readonly aria-label="可复制的结果"></textarea>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script id="engine">
+'use strict';
+const SheetDiff = (() => {
+  function detectDelimiter(text) {
+    let quoted = false, commas = 0, semis = 0;
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i];
+      if (char === '"') {
+        if (quoted && text[i + 1] === '"') i++;
+        else quoted = !quoted;
+      } else if (!quoted) {
+        if (char === '\t') return '\t';
+        if (char === '\n' || char === '\r') break;
+        if (char === ',') commas++;
+        if (char === ';') semis++;
+      }
+    }
+    return semis > commas ? ';' : ',';
+  }
+
+  // Each record retains its source row number for actionable validation errors.
+  function parse(input, delimiter = '') {
+    const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    if (!text.trim()) throw Error('请先粘贴数据，并保留首行表头。');
+    const sep = delimiter || detectDelimiter(text);
+    let field = '', row = [], quoted = false, afterQuote = false, number = 1;
+    let headers, records = [];
+    function finishRow() {
+      row.push(field);
+      if (!headers) {
+        headers = row.map(value => value.trim());
+        const seen = new Set();
+        for (let c = 0; c < headers.length; c++) {
+          const label = headers[c];
+          if (!label) throw Error('第 ' + (c + 1) + ' 列缺少表头，请补上列名。');
+          if (seen.has(label)) throw Error('表头「' + label + '」重复，请给每一列取不同的名字。');
+          seen.add(label);
+        }
+      } else if (row.some(value => value !== '')) {
+        if (row.length !== headers.length) {
+          throw Error('第 ' + number + ' 行有 ' + row.length + ' 列，表头有 ' +
+            headers.length + ' 列。请检查分隔符，空单元格也要保留。');
+        }
+        records.push({ number: records.length + 1, cells: row });
+      }
+      number++;
+      row = [];
+      field = '';
+      afterQuote = false;
+    }
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i];
+      if (quoted) {
+        if (char !== '"') field += char;
+        else if (text[i + 1] === '"') { field += '"'; i++; }
+        else { quoted = false; afterQuote = true; }
+      } else if (char === sep) {
+        row.push(field);
+        field = '';
+        afterQuote = false;
+      } else if (char === '\n') {
+        finishRow();
+      } else if (afterQuote) {
+        throw Error('第 ' + number + ' 行引号后出现多余字符，请检查分隔符。');
+      } else if (char === '"' && field === '') {
+        quoted = true;
+      } else {
+        field += char;
+      }
+    }
+    if (quoted) throw Error('第 ' + number + ' 行有未闭合的双引号。');
+    if (field !== '' || row.length || afterQuote) finishRow();
+    return {headers, records, sep};
+  }
+
+  function columns(oldTable, newTable) {
+    const before = new Set(oldTable.headers);
+    const after = new Set(newTable.headers);
+    return {
+      common: oldTable.headers.filter(h => after.has(h)),
+      oldOnly: oldTable.headers.filter(h => !after.has(h)),
+      newOnly: newTable.headers.filter(h => !before.has(h))
+    };
+  }
+
+  function suggestKey(common) {
+    const identifier = /^(?:id|sku|编号|编码|学号|工号|货号|条码|订单号|手机号|邮箱|email)$|(?:编号|编码|订单号|[_ -]id)$/i;
+    return common.find(h => identifier.test(h)) || common[0];
+  }
+
+  function compare(oldTable, newTable, key, trim) {
+    const {common, oldOnly, newOnly} = columns(oldTable, newTable);
+    if (!common.includes(key)) throw Error('两张表需要至少一个相同的列名，请检查首行表头。');
+    const headers = [key, ...common.filter(h => h !== key)];
+    function index(table, side) {
+      const positions = headers.map(h => table.headers.indexOf(h));
+      const map = new Map();
+      for (const record of table.records) {
+        const values = positions.map(i => trim ? record.cells[i].trim() : record.cells[i]);
+        const id = values[0];
+        if (!id.trim()) throw Error(side + '数据第 ' + record.number + ' 行的「' + key +
+          '」为空。请补全数据或更换匹配列。');
+        if (map.has(id)) throw Error(side + '数据第 ' + map.get(id).number + ' 行和第 ' +
+          record.number + ' 行的「' + key + '」都是「' + id +
+          '」。请更换匹配列或处理重复值。');
+        map.set(id, {number: record.number, values});
+      }
+      return map;
+    }
+    const left = index(oldTable, '旧表'), right = index(newTable, '新表');
+    const rows = [], counts = {changed: 0, added: 0, removed: 0, same: 0, diff: 0};
+    function add(type, before, after, changed = []) {
+      counts[type]++;
+      if (type !== 'same') counts.diff++;
+      rows.push({type, before, after, changed});
+    }
+    for (const {values: after} of right.values()) {
+      const before = left.get(after[0])?.values;
+      if (!before) { add('added', null, after); continue; }
+      const changed = [];
+      for (let i = 1; i < headers.length; i++) {
+        if (before[i] !== after[i]) changed.push(i);
+      }
+      add(changed.length ? 'changed' : 'same', before, after, changed);
+    }
+    for (const {values: before} of left.values()) {
+      if (!right.has(before[0])) add('removed', before, null);
+    }
+    return {headers, oldOnly, newOnly, rows, counts};
+  }
+
+  const labels = {diff: '全部变动', changed: '修改', added: '新增', removed: '删除', same: '未变'};
+  function filter(rows, category, query = '') {
+    const term = query.trim().toLowerCase();
+    return rows.filter(row => {
+      if (category === 'diff' ? row.type === 'same' : row.type !== category) return false;
+      if (!term) return true;
+      const match = value => value.toLowerCase().includes(term);
+      return row.before?.some(match) || row.after?.some(match);
+    });
+  }
+
+  // Quote every special field and guard against spreadsheet formula evaluation.
+  function serialize(headers, rows, sep = ',') {
+    function escapeField(value) {
+      let text = value ?? '';
+      if (/^[\s\u0000-\u001f]*[=+@\-＝＋＠－]/u.test(text) || /^[\t\r\n]/.test(text)) text = "'" + text;
+      return text.includes(sep) || /["\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+    }
+    const line = cells => cells.map(escapeField).join(sep);
+    const head = ['变动类型', headers[0], '修改字段'];
+    for (const h of headers.slice(1)) head.push(h + '（旧）', h + '（新）');
+    const lines = [line(head)];
+    for (const row of rows) {
+      const cells = [labels[row.type], (row.after || row.before)[0], row.changed.map(i => headers[i]).join('、')];
+      for (let i = 1; i < headers.length; i++) cells.push(row.before?.[i], row.after?.[i]);
+      lines.push(line(cells));
+    }
+    return lines.join('\r\n');
+  }
+
+  return {parse, columns, suggestKey, compare, labels, filter, serialize};
+})();
+</script>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS(svg.namespaceURI, 'use');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  use.setAttribute('href', '#i-' + name);
+  svg.append(use);
+  return svg;
+}
+function action(label, symbol, cls, handle) {
+  const button = el('button', cls);
+  button.append(icon(symbol), label);
+  button.onclick = handle;
+  return button;
+}
+
+const sides = ['old', 'new'], sideLabel = {old:'旧表', new:'新表'};
+const tables = {old:null, new:null};
+const key = $('#key'), trim = $('#trim'), search = $('#query');
+let demo = false, result = null, selected = 'diff', filtered = [], page = 0;
+const perPage = 50;
+let timer;
+function toast(text) {
+  clearTimeout(timer);
+  $('#toast').textContent = text;
+  $('#toast').hidden = false;
+  timer = setTimeout(() => { $('#toast').hidden = true; }, 3200);
+}
+function makeTable(raw, separator) {
+  return {...SheetDiff.parse(raw, separator), raw, separator};
+}
+function reset(withDemo) {
+  demo = withDemo;
+  const head = '商品编码\t商品名称\t单价（元）\t库存\n';
+  tables.old = demo ? makeTable(head +
+    'P-101\t帆布袋\t39.00\t120\nP-102\t陶瓷杯\t58.00\t86\nP-103\t线圈本\t18.00\t200\nP-104\t木质笔筒\t32.00\t45\nP-105\t便签纸\t9.90\t160') : null;
+  tables.new = demo ? makeTable(head +
+    'P-101\t帆布袋\t35.00\t120\nP-103\t线圈本\t18.00\t168\nP-102\t陶瓷杯\t58.00\t86\nP-105\t便签纸\t9.90\t160\nP-106\t牛皮纸袋\t12.00\t90') : null;
+  key.replaceChildren();
+  refresh();
+}
+function confirmReset(withDemo) {
+  if (demo || !tables.old && !tables.new) return reset(withDemo);
+  $('#confirmTitle').textContent = withDemo ? '载入示例？' : '清空两张表？';
+  $('#confirmText').textContent = withDemo ? '示例将替换当前数据。' : '清空后需要重新导入原始数据。';
+  $('#confirmAction').onclick = () => { $('#confirm').close(); reset(withDemo); };
+  $('#confirm').showModal();
+}
+function replaceSource(side, table) {
+  if (demo) {
+    tables.old = tables.new = null;
+    demo = false;
+    key.replaceChildren();
+  }
+  tables[side] = table;
+  refresh();
+}
+function drawSource(side) {
+  const table = tables[side], name = sideLabel[side], box = $('#' + side);
+  const bar = el('div', 'sourceHead');
+  const file = el('input');
+  file.type = 'file';
+  file.accept = '.csv,.tsv,.txt';
+  file.hidden = true;
+  file.onchange = () => {
+    if (file.files[0]) importFile(side, file.files[0]);
+    file.value = '';
+  };
+  const upload = action('导入', 'upload', 'plain', () => file.click());
+  upload.title = '导入 CSV 或 TSV 文件';
+  upload.setAttribute('aria-label', '导入' + name);
+  const canEdit = table && !demo;
+  const paste = action(canEdit ? '编辑' : '粘贴', canEdit ? 'changed' : 'paste', 'paste', () => edit(side));
+  paste.setAttribute('aria-label', (canEdit ? '编辑' : '粘贴') + name);
+  bar.append(el('span', 'letter', side === 'old' ? 'A' : 'B'), el('strong', '', name),
+    el('span', 'size', table ? table.records.length + ' 行 · ' + table.headers.length + ' 列' : ''), file, upload, paste);
+  box.replaceChildren(bar);
+  const preview = el('div', 'preview scroll');
+  box.append(preview);
+  if (!table) {
+    const empty = el('button','empty');
+    empty.append(icon('table'), el('strong', '', '点击粘贴' + name), '也可拖入 CSV 或 TSV 文件');
+    empty.onclick = () => edit(side);
+    preview.append(empty);
+    return;
+  }
+  preview.tabIndex = 0;
+  preview.title = '可在这里直接粘贴，替换' + name;
+  preview.setAttribute('aria-label', name + '预览，选中后可直接粘贴替换');
+  const grid = el('table');
+  const head = grid.createTHead().insertRow();
+  head.append(el('th','line','#'));
+  table.headers.forEach(label => head.append(el('th','',label)));
+  const body = grid.createTBody();
+  // Bound the preview size. All records are still used in the comparison.
+  const limit = Math.max(1, Math.min(100, Math.floor(5000 / table.headers.length)));
+  table.records.slice(0, limit).forEach((entry, i) => {
+    const row = body.insertRow();
+    row.append(el('td','line',i + 1));
+    for (const value of entry.cells) {
+      const cell = el('td','',value);
+      cell.title = value;
+      row.append(cell);
+    }
+  });
+  if (table.records.length > limit) {
+    const row = body.insertRow();
+    row.className = 'more';
+    const cell = row.insertCell();
+    cell.colSpan = table.headers.length + 1;
+    cell.textContent = '仅预览前 ' + limit + ' 行，对比包含所有行';
+  }
+  preview.append(grid);
+}
+
+const editor = $('#editor'), raw = $('#raw'), format = $('#format');
+let editing;
+editor.onclose = () => { raw.value = ''; $('#editError').textContent = ''; };
+$('#manual').onclose = () => { $('#copyArea').value = ''; };
+function edit(side, preset, error = '', separator) {
+  editing = side;
+  const data = demo ? null : tables[side];
+  $('#editTitle').textContent = (data ? '编辑' : '粘贴') + sideLabel[side];
+  $('#editHint').textContent = demo ? '请连同表头一起粘贴。应用后会清空两张示例表。' :
+    '请连同首行表头一起复制。可直接在这里修改内容。';
+  raw.value = preset ?? data?.raw ?? '';
+  const sep = preset === undefined ? data?.separator : separator;
+  format.value = sep === '\t' ? 'tab' : sep || '';
+  $('#editError').hidden = !error;
+  $('#editError').textContent = error;
+  editor.showModal();
+  raw.focus();
+  if (preset === undefined) raw.select();
+}
+function importText(side, text, sep = '') {
+  let table;
+  try { table = makeTable(text, sep); }
+  catch (error) { edit(side, text, error.message, sep); return; }
+  replaceSource(side, table);
+}
+async function importFile(side, file) {
+  if (!/\.(csv|tsv|txt)$/i.test(file.name)) return toast('请导入 CSV 或 TSV 文件。Excel 工作簿请打开后复制表格区域。');
+  if (file.size > 10 * 1024 * 1024) return toast('文件超过 10 MB，请拆分后再导入。');
+  let text;
+  try {
+    const bytes = await file.arrayBuffer();
+    try { text = new TextDecoder('utf-8', {fatal:true}).decode(bytes); }
+    catch { text = new TextDecoder('gb18030', {fatal:true}).decode(bytes); }
+    if (text.includes('\u0000')) throw Error();
+  } catch { return toast('无法读取该文件，请另存为 UTF-8 编码的 CSV 后重试。'); }
+  importText(side, text, /\.tsv$/i.test(file.name) ? '\t' : '');
+}
+$('#blank').onclick = () => { raw.value = ''; raw.focus(); };
+$('#apply').onclick = () => {
+  let table;
+  try { table = makeTable(raw.value, format.value === 'tab' ? '\t' : format.value); }
+  catch (error) {
+    $('#editError').textContent = error.message;
+    $('#editError').hidden = false;
+    return;
+  }
+  editor.close();
+  replaceSource(editing, table);
+};
+for (const side of sides) {
+  const box = $('#' + side);
+  box.onpaste = event => {
+    const text = event.clipboardData?.getData('text/plain');
+    if (text) { event.preventDefault(); importText(side, text); }
+  };
+  box.ondragover = event => { event.preventDefault(); box.classList.add('over'); };
+  box.ondragleave = event => { if (!box.contains(event.relatedTarget)) box.classList.remove('over'); };
+  box.ondrop = event => {
+    event.preventDefault();
+    box.classList.remove('over');
+    if (event.dataTransfer.files[0]) importFile(side, event.dataTransfer.files[0]);
+  };
+}
+for (const type of ['dragover','drop']) {
+  window.addEventListener(type, event => {
+    if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+  });
+}
+$('#demo').onclick = () => confirmReset(true);
+$('#clear').onclick = () => confirmReset(false);
+$('#swap').onclick = () => {
+  [tables.old, tables.new] = [tables.new, tables.old];
+  refresh();
+};
+$('#help').onclick = $('#keyHelp').onclick = () => $('#guide').showModal();
+document.querySelectorAll('.close').forEach(btn => btn.onclick = () => btn.closest('dialog').close());
+
+function refresh() {
+  $('#demoTag').hidden = !demo;
+  $('#demo').hidden = demo;
+  $('#clear span').textContent = demo ? '清空示例' : '清空';
+  $('#clear').hidden = $('#swap').disabled = !tables.old && !tables.new;
+  sides.forEach(drawSource);
+  const prior = key.value;
+  const shared = tables.old && tables.new ? SheetDiff.columns(tables.old, tables.new).common : [];
+  key.replaceChildren();
+  key.disabled = !shared.length;
+  if (!shared.length) key.add(new Option('等待匹配', ''));
+  else {
+    shared.forEach(name => key.add(new Option(name, name)));
+    key.value = shared.includes(prior) ? prior : SheetDiff.suggestKey(shared);
+  }
+  calculate();
+}
+function calculate() {
+  const notice = $('#notice'), status = $('#status');
+  notice.hidden = true;
+  notice.textContent = '';
+  status.replaceChildren();
+  selected = 'diff';
+  search.value = '';
+  result = null;
+  if (tables.old && tables.new) {
+    try {
+      result = SheetDiff.compare(tables.old, tables.new, key.value, trim.checked);
+      const {oldOnly, newOnly, headers} = result;
+      const issues = [];
+      if (oldOnly.length) issues.push('仅旧表有「' + oldOnly.join('、') + '」');
+      if (newOnly.length) issues.push('仅新表有「' + newOnly.join('、') + '」');
+      if (issues.length) {
+        notice.textContent = issues.join('，') + '。仅比较和导出同名列。' +
+          (headers.length === 1 ? '当前只能判断编号是否新增或删除。' : '');
+        notice.hidden = false;
+      }
+      status.append(icon('check'), '已自动对比 ' + result.rows.length + ' 条记录');
+    } catch (error) {
+      notice.textContent = error.message;
+      notice.hidden = false;
+    }
+  }
+  $('#filters').hidden = !result;
+  const tabs = $('.tabs');
+  tabs.replaceChildren();
+  if (result) {
+    for (const [category, label] of Object.entries(SheetDiff.labels)) {
+      const btn = el('button', '', label);
+      btn.dataset.filter = category;
+      btn.append(el('span', 'count ' + category, result.counts[category]));
+      btn.onclick = () => { selected = category; filterRows(); };
+      tabs.append(btn);
+    }
+  }
+  filterRows();
+}
+function filterRows() {
+  for (const tab of $('.tabs').children) tab.setAttribute('aria-pressed', tab.dataset.filter === selected);
+  filtered = result ? SheetDiff.filter(result.rows, selected, search.value) : [];
+  page = 0;
+  drawGrid();
+}
+function drawGrid() {
+  const grid = $('#grid');
+  grid.replaceChildren();
+  grid.scrollLeft = 0;
+  $('#copy').disabled = $('#download').disabled = filtered.length === 0;
+  $('#pager').hidden = filtered.length <= perPage;
+  if (!filtered.length) {
+    let text;
+    if (!result) text = !tables.old || !tables.new ? '添加旧表和新表后，这里会自动显示对比结果。' : '请先解决上方的匹配问题。';
+    else if (search.value.trim()) text = '当前分类下没有匹配的记录。';
+    else if (selected === 'diff') text = '按当前设置，两张表的匹配列和可比内容一致。';
+    else text = '没有「' + SheetDiff.labels[selected] + '」记录。';
+    const empty = el('div', 'empty');
+    empty.append(icon(result && !search.value ? 'check' : 'table'), text);
+    grid.append(empty);
+    return;
+  }
+  const table = el('table'), head = table.createTHead().insertRow();
+  head.append(el('th','','变动类型'));
+  for (const [i, label] of result.headers.entries()) {
+    const cell = el('th','',label);
+    if (i === 0) cell.append(icon('key'));
+    head.append(cell);
+  }
+  const body = table.createTBody();
+  const start = page * perPage;
+  for (const item of filtered.slice(start, start + perPage)) {
+    const row = body.insertRow();
+    row.className = item.type + 'Row';
+    const tag = el('span','tag ' + item.type);
+    tag.append(icon(item.type), SheetDiff.labels[item.type]);
+    row.insertCell().append(tag);
+    const values = item.after || item.before;
+    for (const [i, value] of values.entries()) {
+      const cell = row.insertCell();
+      if (!i) cell.className = 'key';
+      if (item.before && item.after && item.before[i] !== value) {
+        const delta = el('span','delta');
+        delta.append(el('del','',item.before[i] || '（空）'), icon('arrow'), el('ins','',value || '（空）'));
+        cell.append(delta);
+      } else cell.textContent = value;
+    }
+  }
+  grid.append(table);
+  $('#pager span').textContent = (start + 1) + '–' + Math.min(start + perPage,filtered.length) + ' / ' + filtered.length + ' 条';
+  $('#prev').disabled = page === 0;
+  $('#next').disabled = start + perPage >= filtered.length;
+}
+key.onchange = trim.onchange = calculate;
+search.oninput = filterRows;
+$('#prev').onclick = () => { page--; drawGrid(); $('#filters').scrollIntoView({block:'nearest'}); };
+$('#next').onclick = () => { page++; drawGrid(); $('#filters').scrollIntoView({block:'nearest'}); };
+$('#copy').onclick = async () => {
+  const text = SheetDiff.serialize(result.headers, filtered, '\t'), count = filtered.length;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('已复制 ' + count + ' 条记录，可直接粘贴到表格');
+  } catch {
+    $('#copyArea').value = text;
+    $('#manual').showModal();
+    $('#copyArea').select();
+  }
+};
+$('#download').onclick = () => {
+  const text = SheetDiff.serialize(result.headers, filtered);
+  const url = URL.createObjectURL(new Blob(['\uFEFF', text], {type:'text/csv;charset=utf-8'}));
+  const link = el('a');
+  link.href = url;
+  link.download = '对一下-' + SheetDiff.labels[selected] + '-' + filtered.length + '条.csv';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+};
+reset(true);
+</script>
+</body>
+</html>
